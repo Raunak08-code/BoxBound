@@ -1,87 +1,47 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp } from '@firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  linkWithPopup,
+  signInAnonymously,
   signInWithPopup,
   signOut,
   type User,
-} from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+} from '@firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const app = initializeApp({
+  ...firebaseConfig,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfig.authDomain,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseConfig.projectId,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseConfig.appId,
+});
+
 export const auth = getAuth(app);
-export const googleAuthProvider = new GoogleAuthProvider();
+const googleProvider = new GoogleAuthProvider();
 
-export enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
-
-export interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
-  };
-}
-
-export function handleFirestoreError(
-  error: unknown,
-  operationType: OperationType,
-  path: string | null,
-): never {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
-    },
-    operationType,
-    path,
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
-}
-
-export async function testFirestoreConnection(): Promise<boolean> {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.warn('Firestore is currently offline; using local progress fallback.');
-      return false;
-    }
-    return true;
-  }
+export async function ensureAnonymousSession(): Promise<User> {
+  if (auth.currentUser) return auth.currentUser;
+  return (await signInAnonymously(auth)).user;
 }
 
 export async function signInWithGoogle(): Promise<User> {
-  const credential = await signInWithPopup(auth, googleAuthProvider);
-  return credential.user;
+  if (auth.currentUser?.isAnonymous) {
+    try {
+      return (await linkWithPopup(auth.currentUser, googleProvider)).user;
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        (error.code === 'auth/credential-already-in-use' || error.code === 'auth/account-exists-with-different-credential')
+      ) {
+        return (await signInWithPopup(auth, googleProvider)).user;
+      }
+      throw error;
+    }
+  }
+  return (await signInWithPopup(auth, googleProvider)).user;
 }
 
 export async function signOutPlayer(): Promise<void> {

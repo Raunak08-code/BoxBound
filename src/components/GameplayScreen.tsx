@@ -14,8 +14,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { formatPreciseTime, formatTimerClock } from '../engine/formatTime.ts';
-import { LEVEL_THEMES, LEVELS } from '../engine/levels.ts';
-import { isBoxCornerDeadlocked, isTargetTile } from '../engine/sokoban.ts';
+import { LEVEL_THEMES } from '../theme/levelThemes.ts';
 import type {
   Direction,
   GameBoardState,
@@ -28,6 +27,7 @@ import { DirectionalControls } from './DirectionalControls.tsx';
 import { GameCanvas } from './GameCanvas.tsx';
 
 interface GameplayScreenProps {
+  totalLevels: number;
   level: LevelDefinition;
   board: GameBoardState;
   elapsedMs: number;
@@ -36,7 +36,9 @@ interface GameplayScreenProps {
   settings: PlayerSettings;
   isPaused: boolean;
   completionResult: SaveCompletionResult | null;
+  completionError: string | null;
   savingCompletion: boolean;
+  onRetryCompletion: () => void;
   onMove: (direction: Direction) => void;
   onUndo: () => void;
   onRestart: () => void;
@@ -65,6 +67,7 @@ const KEY_TO_DIR: Record<string, Direction> = {
 };
 
 export const GameplayScreen: React.FC<GameplayScreenProps> = ({
+  totalLevels,
   level,
   board,
   elapsedMs,
@@ -73,7 +76,9 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   settings,
   isPaused,
   completionResult,
+  completionError,
   savingCompletion,
+  onRetryCompletion,
   onMove,
   onUndo,
   onRestart,
@@ -89,12 +94,12 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
 
   const theme = LEVEL_THEMES[level.theme];
   const coveredTargets = useMemo(() => {
-    return board.boxes.filter((b) => isTargetTile(board.tiles, b)).length;
+    return board.boxes.filter((box) => board.tiles[box.y]?.[box.x] === 'target').length;
   }, [board.boxes, board.tiles]);
 
   const hasCornerDeadlock = useMemo(() => {
     if (board.completed) return false;
-    return board.boxes.some((b) => isBoxCornerDeadlocked(board.tiles, b));
+    return board.deadlockedBoxes.length > 0;
   }, [board.boxes, board.tiles, board.completed]);
 
   useEffect(() => {
@@ -136,7 +141,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       }
 
       if (isPaused || board.completed) {
-        if (board.completed && e.key === 'Enter' && level.id < LEVELS.length) {
+        if (board.completed && e.key === 'Enter' && level.id < totalLevels) {
           e.preventDefault();
           onNextLevel();
         }
@@ -196,6 +201,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
     board.completed,
     isPaused,
     level.id,
+    totalLevels,
     onNextLevel,
     onRestart,
     onTogglePause,
@@ -203,7 +209,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
     stopKeyRepeat,
   ]);
 
-  const hasNextLevel = level.id < LEVELS.length;
+  const hasNextLevel = level.id < totalLevels;
 
   return (
     <div
@@ -214,7 +220,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         {/* Zone 1: Level identity */}
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="font-mono-num text-xs sm:text-sm font-bold text-amber-400 whitespace-nowrap">
-            LVL {String(level.id).padStart(2, '0')}/{LEVELS.length}
+            LVL {String(level.id).padStart(2, '0')}/{totalLevels}
           </span>
           <span className="font-display font-bold text-sm sm:text-base text-white truncate">
             {level.name}
@@ -441,7 +447,32 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       )}
 
       {/* Level Completion Modal */}
-      {board.completed && (
+      {board.completed && !completionResult && (
+        <div className="fixed inset-0 z-40 bg-slate-950/82 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-amber-400/40 p-6 shadow-2xl flex flex-col gap-4 text-center">
+            <h2 className="font-display text-2xl font-bold text-white">
+              {savingCompletion ? 'Verifying your solution…' : 'Completion needs verification'}
+            </h2>
+            <p className="text-sm text-slate-300">
+              {savingCompletion
+                ? 'The Go game engine is checking this session and saving your record.'
+                : completionError ?? 'The server has not confirmed this result yet.'}
+            </p>
+            {!savingCompletion && (
+              <div className="flex gap-3">
+                <button type="button" onClick={onRetryCompletion} className="flex-1 px-4 py-3 rounded-xl bg-amber-400 text-slate-950 font-bold">
+                  Retry verification
+                </button>
+                <button type="button" onClick={onRestart} className="flex-1 px-4 py-3 rounded-xl bg-slate-700 text-white font-semibold">
+                  Restart chamber
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {board.completed && completionResult && (
         <div
           className="fixed inset-0 z-40 bg-slate-950/82 flex items-center justify-center p-4"
           role="dialog"
@@ -457,7 +488,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
                 CHAMBER {String(level.id).padStart(2, '0')} CLEARED
               </span>
               <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-                {level.id === LEVELS.length ? 'All 50 Chambers Mastered!' : `${level.name} Complete`}
+                {level.id === totalLevels ? 'All Chambers Mastered!' : `${level.name} Complete`}
               </h2>
               {(completionResult?.isNewBest || completionResult?.isNewBestTime) && (
                 <p className="text-xs font-semibold text-amber-300">

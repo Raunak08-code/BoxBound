@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { type User } from 'firebase/auth';
+import { type User } from '@firebase/auth';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -229,7 +229,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
               <div className="pt-2 border-t border-slate-700/70 flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-semibold text-white">Cloud Sync Account</div>
+                  <div className="text-sm font-semibold text-white">Player Account</div>
                   <div className="text-xs text-slate-400">
                     {user
                       ? 'Signed in — progress & leaderboard scores synced'

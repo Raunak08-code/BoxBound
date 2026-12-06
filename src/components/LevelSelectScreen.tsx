@@ -1,13 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Lock, Play, RotateCw } from 'lucide-react';
 import { formatPreciseTime } from '../engine/formatTime.ts';
-import { LEVEL_THEMES, LEVELS } from '../engine/levels.ts';
-import { LocalProgressStore } from '../services/progressService.ts';
+import type { LevelDefinition } from '../engine/types.ts';
+import { LEVEL_THEMES } from '../theme/levelThemes.ts';
+import { PlayerProgressStore } from '../services/progressService.ts';
 import { StudioCredit } from './BrandLockup.tsx';
 import { StudioFooter } from './StudioFooter.tsx';
 
 interface LevelSelectScreenProps {
-  progress: LocalProgressStore;
+  levels: LevelDefinition[];
+  progress: PlayerProgressStore;
   onSelectLevel: (levelId: number) => void;
   onBack: () => void;
 }
@@ -31,6 +33,7 @@ function countLevelBoxes(layout: string[]): number {
 }
 
 export const LevelSelectScreen: React.FC<LevelSelectScreenProps> = ({
+  levels,
   progress,
   onSelectLevel,
   onBack,
@@ -44,8 +47,8 @@ export const LevelSelectScreen: React.FC<LevelSelectScreenProps> = ({
   const activeChapter = CHAPTERS[chapterIndex];
   const visibleLevels = useMemo(() => {
     const [start, end] = activeChapter.range;
-    return LEVELS.filter((l) => l.id >= start && l.id <= end);
-  }, [activeChapter]);
+    return levels.filter((l) => l.id >= start && l.id <= end);
+  }, [activeChapter, levels]);
 
   const completedTotal = Object.values(progress.levels).filter((l) => l.completed).length;
 
@@ -74,7 +77,7 @@ export const LevelSelectScreen: React.FC<LevelSelectScreenProps> = ({
           </div>
 
           <div className="text-right font-mono-num text-sm text-slate-300 shrink-0">
-            <span className="text-emerald-400 font-bold">{completedTotal}</span> / {LEVELS.length} Cleared
+            <span className="text-emerald-400 font-bold">{completedTotal}</span> / {levels.length} Cleared
           </div>
         </div>
 
@@ -82,7 +85,7 @@ export const LevelSelectScreen: React.FC<LevelSelectScreenProps> = ({
         <div className="flex items-center gap-1.5 p-1 bg-slate-900 rounded-xl border border-slate-800 overflow-x-auto">
           {CHAPTERS.map((ch) => {
             const [s, e] = ch.range;
-            const chCleared = LEVELS.filter(
+            const chCleared = levels.filter(
               (l) => l.id >= s && l.id <= e && progress.levels[l.id]?.completed,
             ).length;
             return (

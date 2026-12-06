@@ -141,6 +141,28 @@ func isWallOrVoid(tiles [][]TileType, c Coord) bool {
 	return t == TileWall || t == TileVoid
 }
 
+// WithDeadlockHints adds presentation hints derived by the authoritative engine.
+func WithDeadlockHints(state BoardState) BoardState {
+	state.DeadlockedBoxes = make([]Coord, 0)
+	for _, box := range state.Boxes {
+		if isTarget(state.Tiles, box) {
+			continue
+		}
+		up := isWallOrVoid(state.Tiles, Coord{X: box.X, Y: box.Y - 1})
+		down := isWallOrVoid(state.Tiles, Coord{X: box.X, Y: box.Y + 1})
+		left := isWallOrVoid(state.Tiles, Coord{X: box.X - 1, Y: box.Y})
+		right := isWallOrVoid(state.Tiles, Coord{X: box.X + 1, Y: box.Y})
+		if (up || down) && (left || right) {
+			state.DeadlockedBoxes = append(state.DeadlockedBoxes, box)
+		}
+	}
+	return state
+}
+
+func isTarget(tiles [][]TileType, coord Coord) bool {
+	return coord.Y >= 0 && coord.Y < len(tiles) && coord.X >= 0 && coord.X < len(tiles[coord.Y]) && tiles[coord.Y][coord.X] == TileTarget
+}
+
 func findBoxIndex(boxes []Coord, c Coord) int {
 	for i, b := range boxes {
 		if b.X == c.X && b.Y == c.Y {

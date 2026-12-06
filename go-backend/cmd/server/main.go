@@ -2,7 +2,8 @@ package main
 
 import (
 	"context"
-	"log"
+	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -10,67 +11,100 @@ import (
 	"time"
 
 	"github.com/darrstudios/boxbound/internal/api"
+	"github.com/darrstudios/boxbound/internal/auth"
+	"github.com/darrstudios/boxbound/internal/config"
 	"github.com/darrstudios/boxbound/internal/db"
 	"github.com/darrstudios/boxbound/internal/engine"
-	"github.com/darrstudios/boxbound/migrations"
+	"github.com/darrstudios/boxbound/internal/middleware"
+	"github.com/darrstudios/boxbound/web"
 )
 
 func main() {
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	cfg, err := config.Load()
+	if err != nil {
+		slog.Error("invalid configuration", "error", err)
+		os.Exit(1)
 	}
-
-	ctx := context.Background()
-	var store *db.Store
-
-	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
-		opened, err := db.Open(ctx, dsn)
-		if err != nil {
-			log.Printf("warning: PostgreSQL unavailable (%v); continuing in stateless validation mode", err)
-		} else {
-			if err := opened.Migrate(ctx, migrations.InitSQL); err != nil {
-				log.Fatalf("failed to run PostgreSQL migrations: %v", err)
-			}
-			if err := opened.SeedLevels(ctx, engine.Levels); err != nil {
-				log.Fatalf("failed to seed 50 levels: %v", err)
-			}
-			store = opened
-			log.Printf("PostgreSQL connected, migrated, and seeded with %d levels", len(engine.Levels))
-		}
-	} else {
-		log.Printf("DATABASE_URL not set; running Go Sokoban engine in stateless validation mode")
+	logLevel := new(slog.LevelVar)
+	switch cfg.LogLevel {
+	case "debug":
+		logLevel.Set(slog.LevelDebug)
+	case "warn":
+		logLevel.Set(slog.LevelWarn)
+	case "error":
+		logLevel.Set(slog.LevelError)
+	default:
+		logLevel.Set(slog.LevelInfo)
 	}
-	defer func() {
-		if store != nil {
-			_ = store.Close()
-		}
-	}()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel})))
 
-	srv := api.NewServer(store)
+	startupCtx, cancelStartup := context.WithTimeout(context.Background(), 20*time.Second)
+	store, err := db.Open(startupCtx, cfg.DatabaseURL)
+	if err != nil {
+		cancelStartup()
+		slog.Error("connect to required PostgreSQL database", "error", err)
+		os.Exit(1)
+	}
+	if err := store.Migrate(startupCtx); err != nil {
+		cancelStartup()
+		_ = store.Close()
+		slog.Error("apply database migrations", "error", err)
+		os.Exit(1)
+	}
+	if err := store.SeedLevels(startupCtx, engine.Levels); err != nil {
+		cancelStartup()
+		_ = store.Close()
+		slog.Error("seed levels", "error", err)
+		os.Exit(1)
+	}
+	verifier, err := auth.NewFirebaseVerifier(startupCtx, cfg.FirebaseProject)
+	cancelStartup()
+	if err != nil {
+		_ = store.Close()
+		slog.Error("initialize Firebase token verification", "error", err)
+		os.Exit(1)
+	}
+	defer func() { _ = store.Close() }()
+
 	mux := http.NewServeMux()
-	srv.RegisterRoutes(mux)
-
-	httpServer := &http.Server{
-		Addr:              ":" + port,
-		Handler:           api.WithCORS(mux),
+	api.NewServer(store, verifier).RegisterRoutes(mux)
+	mux.Handle("/", web.Handler())
+	handler := middleware.RequestLogger(middleware.SecurityHeaders(
+		middleware.CORS(cfg.AllowedOrigins,
+			middleware.RateLimit(600, time.Minute, mux),
+		),
+	))
+	server := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 
+	serverErrors := make(chan error, 1)
 	go func() {
-		log.Printf("BOXBOUND Go Backend by DARR STUDIOS listening on :%s", port)
-		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("http server error: %v", err)
-		}
+		slog.Info("BOXBOUND Go API starting", "port", cfg.Port, "environment", cfg.Environment)
+		serverErrors <- server.ListenAndServe()
 	}()
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-	<-stop
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := httpServer.Shutdown(shutdownCtx); err != nil {
-		log.Printf("graceful shutdown error: %v", err)
+	select {
+	case err := <-serverErrors:
+		if !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("HTTP server failed", "error", err)
+			os.Exit(1)
+		}
+	case <-stop:
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			slog.Error("graceful shutdown failed", "error", err)
+			_ = server.Close()
+		}
 	}
 }
