@@ -44,6 +44,7 @@ export interface GameBoardState {
   player: GridCoord;
   boxes: GridCoord[];
   targets: GridCoord[];
+  deadlockedBoxes: GridCoord[];
   facing: Direction;
   moves: number;
   pushes: number;

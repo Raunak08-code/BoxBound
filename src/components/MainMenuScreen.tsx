@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { type User } from 'firebase/auth';
+import { type User } from '@firebase/auth';
 import {
   BookOpen,
   Grid2x2,
@@ -10,7 +10,6 @@ import {
   Settings,
   Trophy,
 } from 'lucide-react';
-import { LEVELS } from '../engine/levels.ts';
 import { BrandLockup, KeeperAvatar } from './BrandLockup.tsx';
 import { StudioFooter } from './StudioFooter.tsx';
 
@@ -19,6 +18,7 @@ interface MainMenuScreenProps {
   username: string;
   unlockedLevel: number;
   completedCount: number;
+  totalLevels: number;
   continueLevelId: number;
   authBusy: boolean;
   onPlayNew: () => void;
@@ -36,6 +36,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   username,
   unlockedLevel,
   completedCount,
+  totalLevels,
   continueLevelId,
   authBusy,
   onPlayNew,
@@ -94,13 +95,13 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
                 {username}
               </span>
               <span className="text-xs text-slate-300 font-mono-num">
-                {completedCount}/{LEVELS.length} Cleared · Level {unlockedLevel} Unlocked
+                {completedCount}/{totalLevels} Cleared · Level {unlockedLevel} Unlocked
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {user ? (
+            {user && !user.isAnonymous ? (
               <button
                 type="button"
                 onClick={onSignOut}

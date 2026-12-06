@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { LEVEL_THEMES, LevelThemePalette } from '../engine/levels.ts';
-import { isBoxCornerDeadlocked, isTargetTile } from '../engine/sokoban.ts';
+import { LEVEL_THEMES, LevelThemePalette } from '../theme/levelThemes.ts';
 import { Direction, GameBoardState, LevelThemeId } from '../engine/types.ts';
 
 interface GameCanvasProps {
@@ -267,8 +266,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ board, themeId }) => {
         const boxEntries = b.boxes.map((coord, index) => ({
           coord,
           vis: vis.boxes[index] ?? { x: coord.x, y: coord.y },
-          onTarget: isTargetTile(b.tiles, coord),
-          deadlocked: isBoxCornerDeadlocked(b.tiles, coord),
+          onTarget: b.tiles[coord.y]?.[coord.x] === 'target',
+          deadlocked: b.deadlockedBoxes.some((deadlocked) => deadlocked.x === coord.x && deadlocked.y === coord.y),
         }));
         boxEntries.sort((a, c) => a.vis.y - c.vis.y);
 

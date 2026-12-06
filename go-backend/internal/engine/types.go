@@ -46,19 +46,20 @@ type HistoryEntry struct {
 }
 
 type BoardState struct {
-	LevelID      int            `json:"levelId"`
-	Width        int            `json:"width"`
-	Height       int            `json:"height"`
-	Tiles        [][]TileType   `json:"tiles"`
-	Player       Coord          `json:"player"`
-	Boxes        []Coord        `json:"boxes"`
-	Targets      []Coord        `json:"targets"`
-	Facing       Direction      `json:"facing"`
-	Moves        int            `json:"moves"`
-	Pushes       int            `json:"pushes"`
-	MoveSequence []Direction    `json:"moveSequence"`
-	History      []HistoryEntry `json:"history"`
-	Completed    bool           `json:"completed"`
+	LevelID         int            `json:"levelId"`
+	Width           int            `json:"width"`
+	Height          int            `json:"height"`
+	Tiles           [][]TileType   `json:"tiles"`
+	Player          Coord          `json:"player"`
+	Boxes           []Coord        `json:"boxes"`
+	Targets         []Coord        `json:"targets"`
+	Facing          Direction      `json:"facing"`
+	Moves           int            `json:"moves"`
+	Pushes          int            `json:"pushes"`
+	MoveSequence    []Direction    `json:"moveSequence"`
+	History         []HistoryEntry `json:"history"`
+	Completed       bool           `json:"completed"`
+	DeadlockedBoxes []Coord        `json:"deadlockedBoxes"`
 }
 
 type ReplayResult struct {

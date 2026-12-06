@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, RefreshCw, Trophy } from 'lucide-react';
 import { formatPreciseTime } from '../engine/formatTime.ts';
-import { getLevelById, LEVELS } from '../engine/levels.ts';
-import type { LeaderboardEntry } from '../engine/types.ts';
+import type { LeaderboardEntry, LevelDefinition } from '../engine/types.ts';
 import { fetchLeaderboard } from '../services/progressService.ts';
 import { StudioCredit } from './BrandLockup.tsx';
 
 interface LeaderboardScreenProps {
+  levels: LevelDefinition[];
   initialLevelId?: number;
   currentUserId?: string | null;
   onPlayLevel: (levelId: number) => void;
@@ -22,6 +22,7 @@ const CHAPTER_RANGES = [
 ];
 
 export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({
+  levels,
   initialLevelId = 1,
   currentUserId,
   onPlayLevel,
@@ -53,9 +54,9 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({
     void loadBoard(selectedLevel);
   }, [selectedLevel]);
 
-  const levelMeta = getLevelById(selectedLevel);
+  const levelMeta = levels.find((level) => level.id === selectedLevel) ?? levels[0];
   const activeRange = CHAPTER_RANGES[chapterIdx];
-  const chapterLevels = LEVELS.filter(
+  const chapterLevels = levels.filter(
     (l) => l.id >= activeRange.start && l.id <= activeRange.end,
   );
 
@@ -78,9 +79,9 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({
                 Global Leaderboard
               </h1>
               <p className="text-xs sm:text-sm text-slate-400">
-                Fewest verified moves & fastest times · Par for Level {levelMeta.id} is{' '}
+                Fewest verified moves & fastest times · Par for Level {levelMeta?.id ?? selectedLevel} is{' '}
                 <span className="font-mono-num text-amber-300 font-semibold">
-                  {levelMeta.optimalMoves} moves
+                  {levelMeta?.optimalMoves ?? '—'} moves
                 </span>{' '}
                 · <StudioCredit />
               </p>
